@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>메모</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="메모">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F8F7F3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14181F" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  /* 시안 ②(아래 엄지 막대) + ⑤의 색 판. 남색·노랑 포스터 5색, 노랑은 [완료] 한 곳 */
+  :root {
+    --navy: #1E3A5F; --yellow: #F5B700; --bg: #F8F7F3; --text: #1F2430; --gray: #6B7280;
+    --card: #FFFFFF; --line: #E3E1DA; --red: #D9473B; --green: #15803D; --kb: 0px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --navy: #C3D8F2; --yellow: #FFC400; --bg: #14181F; --text: #E6E8EC; --gray: #9AA1AD; --card: #1C212A; --line: #2A303A; --red: #FF7A6E; --green: #5FCB85; }
+  }
+  @media (prefers-color-scheme: dark) { #area [style*="background-color"] { color: #1F2430; } } /* 어두운 화면: 밝은 형광펜 위 글씨는 진하게 */
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 400 17px/1.7 Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: calc(env(safe-area-inset-top) + 16px) 24px 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+  h1 { flex: 1; font-size: 28px; font-weight: 900; letter-spacing: -0.03em; color: var(--navy); line-height: 1.2; }
+  .status { border: 0; background: none; font: inherit; font-size: 14px; color: var(--gray); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; min-height: 44px; padding: 0; }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+  .status.saving::before, .status.dirty::before { background: var(--gray); animation: blink 1s infinite; }
+  .status.dirty::before { animation: none; }
+  .status.fail { color: var(--red); font-weight: 700; } .status.fail::before { background: var(--red); }
+  @keyframes blink { 50% { opacity: .3; } }
+
+  #area { outline: 0; padding: 16px 24px calc(var(--kb) + 120px); min-height: 60vh; word-break: keep-all; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+  #area.empty::before { content: "여기를 눌러 메모를 쓰세요"; color: var(--gray); }
+  #area > div, .col > div { min-height: 1.7em; }
+  .chk { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 10px; vertical-align: -4px; border: 2px solid var(--navy); border-radius: 6px; cursor: pointer; -webkit-user-select: none; user-select: none; position: relative; }
+  .chk::before { content: ""; position: absolute; inset: -11px; } /* 누르는 자리 44px */
+  .chk.on { background: var(--navy); }
+  .chk.on::after { content: ""; width: 6px; height: 11px; border: solid var(--bg); border-width: 0 2.5px 2.5px 0; transform: translateY(-1px) rotate(45deg); }
+  .chk.pop { animation: tick .3s ease; }
+  @keyframes tick { 40% { transform: scale(1.3); } }
+  .done { color: var(--gray); text-decoration: line-through; }
+  .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 12px 0 8px; border: 1px dashed var(--line); border-radius: 12px; padding: 8px 0; position: relative; }
+  .cols.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .col { padding: 0 12px; min-width: 0; }
+  .col + .col { border-left: 1px solid var(--line); }
+  .cols::before { content: "단 · 바꾸기는 PC에서"; position: absolute; top: -10px; right: 12px; font-size: 12px; line-height: 20px; background: var(--bg); color: var(--gray); padding: 0 6px; pointer-events: none; }
+
+  /* 아래 도구 (키보드 바로 위에 붙음) */
+  .dock { position: fixed; left: 0; right: 0; bottom: var(--kb); z-index: 5; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); transition: bottom .15s; }
+  body.kbopen .dock { padding-bottom: 0; }
+  .bar { display: flex; align-items: center; gap: 4px; padding: 8px; }
+  .tools { flex: 1; min-width: 0; display: flex; align-items: center; overflow-x: auto; scrollbar-width: none; } /* 좁은 폰에선 도구만 옆으로 밀림, [완료]는 늘 보임 */
+  .tools::-webkit-scrollbar { display: none; }
+  .tool { flex-shrink: 0; min-width: 44px; height: 48px; border: 0; border-radius: 12px; background: none; color: var(--navy); font: inherit; font-size: 19px; font-weight: 700; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; line-height: 1; transition: transform .12s, background .12s; }
+  .tool:active { transform: scale(.9); }
+  .tool.on { background: var(--navy); color: var(--bg); }
+  .tool.open { background: color-mix(in srgb, var(--navy) 14%, transparent); }
+  .tool .cb { width: 18px; height: 4px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+  .tool.i { font-style: italic; font-family: Georgia, serif; } .tool.u { text-decoration: underline; }
+  .ok { flex-shrink: 0; height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--yellow); color: #1E3A5F; font: inherit; font-size: 16px; font-weight: 900; transition: transform .12s; }
+  .ok:active { transform: scale(.92); }
+
+  /* 색 판 (시안 ⑤) */
+  .panel { padding: 16px 16px 8px; border-bottom: 1px solid var(--line); animation: up .25s cubic-bezier(.2,.9,.3,1); }
+  .panel[hidden] { display: none; }
+  @keyframes up { from { opacity: 0; transform: translateY(16px); } }
+  .lab { font-size: 14px; color: var(--gray); margin-bottom: 8px; }
+  .dots { display: flex; gap: 12px; flex-wrap: wrap; }
+  .dot { width: 44px; height: 44px; border-radius: 50%; border: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); transition: transform .12s; }
+  .dot:active { transform: scale(.88); }
+  .dot.sq { border-radius: 12px; }
+  .dot.on { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--navy); }
+  .dot.none { background: linear-gradient(135deg, transparent 46%, var(--red) 46% 54%, transparent 54%), var(--card) !important; }
+
+  .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 80px); transform: translate(-50%, -16px); opacity: 0; pointer-events: none; background: var(--navy); color: var(--bg); padding: 12px 20px; border-radius: 24px; font-size: 15px; font-weight: 700; max-width: calc(100% - 32px); text-align: center; transition: transform .3s cubic-bezier(.2,.9,.3,1.3), opacity .3s; z-index: 9; }
+  .toast.show { transform: translate(-50%, 0); opacity: 1; }
+  #keybox { position: fixed; inset: 0; z-index: 20; background: var(--bg); padding: calc(env(safe-area-inset-top) + 48px) 24px 24px; display: flex; flex-direction: column; gap: 16px; }
+  #keybox[hidden] { display: none; }
+  #keybox h2 { font-size: 34px; font-weight: 900; letter-spacing: -0.03em; color: var(--navy); line-height: 1.2; }
+  #keybox input { height: 56px; border: 2px solid var(--line); border-radius: 14px; background: var(--card); color: var(--text); font: inherit; font-size: 16px; padding: 0 16px; outline: 0; }
+  #keybox input:focus { border-color: var(--navy); }
+  #keyok { height: 56px; border: 0; border-radius: 28px; background: var(--yellow); color: #1E3A5F; font: inherit; font-weight: 900; }
+  #keybox a { color: var(--navy); font-weight: 700; min-height: 44px; display: inline-flex; align-items: center; }
+  #keymsg { color: var(--red); font-weight: 700; min-height: 1.7em; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+  <header><h1>메모</h1><button class="status saving" id="status" type="button">불러오는 중…</button></header>
+  <div id="area" contenteditable="false" spellcheck="false"></div>
+
+  <div class="dock">
+    <div class="panel" id="panel" hidden><div class="lab" id="panelLab">글씨 색</div><div class="dots" id="dots"></div></div>
+    <div class="bar"><div class="tools">
+      <button class="tool" data-cmd="bold" aria-label="굵게"><b>B</b></button>
+      <button class="tool i" data-cmd="italic" aria-label="기울임">I</button>
+      <button class="tool u" data-cmd="underline" aria-label="밑줄">U</button>
+      <button class="tool" data-pick="fore" aria-label="글씨 색">가<i class="cb" id="foreBar" style="background:#D9473B"></i></button>
+      <button class="tool" data-pick="hl" aria-label="형광펜">형<i class="cb" id="hlBar" style="background:#FFE58A"></i></button>
+      <button class="tool" id="check" aria-label="체크 칸 넣기·빼기">☐</button>
+      <button class="tool" id="undo" aria-label="되돌리기">↶</button>
+      </div><button class="ok" id="ok">완료</button>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <div id="keybox" hidden>
+    <h2>처음 한 번만<br>열쇠를 넣어 주세요</h2>
+    <p>열쇠 받는 곳에서 [복사]한 긴 글자를 아래에 붙여 넣으면 됩니다. 이 폰에만 기억됩니다.</p>
+    <a id="pairLink" target="_blank" rel="noopener">열쇠 받는 곳 열기 →</a>
+    <input id="keyin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="열쇠 붙여 넣기">
+    <button id="keyok" type="button">확인</button>
+    <p id="keymsg"></p>
+  </div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const area = $('#area'), statusEl = $('#status');
+
+// ── 서버: 구글 안이면 google.script.run, 앱(https)이면 열쇠로 API, PC 파일로 열면 시험용 가짜 저장소 ──
+const API_URL = 'https://script.google.com/macros/s/AKfycbyDbn-Zh0lmOKqJ1KWcbVK6byME9y1Yj4OtHvG_kxieMsR8sBAwnHnZpBHvBibUkWgI/exec'; // 'API' 배포 (모든 사용자 + 열쇠)
+const PAIR_URL = 'https://script.google.com/macros/s/AKfycby3xL7g8F8uhc8BNr_JesjLWQIuO_dCTjMaAMbG5gB5MVGYus72HDJM3me30Ay9xMNM/exec?pair=1'; // '나만' 배포
+const inGoogle = !!(window.google && google.script);
+const appMode = !inGoogle && location.protocol === 'https:';
+const call = (fn, ...args) => appMode ? callApi(fn, args) : new Promise((ok, no) => {
+  if (inGoogle) google.script.run.withSuccessHandler(ok).withFailureHandler(no)[fn](...args);
+  else setTimeout(() => {
+    if (localStorage.failTest) return no(new Error('시험용 실패'));
+    if (fn === 'getMemo') { const html = localStorage.testMemo || '<div>시험 메모</div><div><span class="chk"></span>할 일</div>'; ok({ html, hash: String(html.length) + html.slice(-9), time: Date.now() }); }
+    else { const backedUp = localStorage.testMemo !== undefined && String(localStorage.testMemo.length) + localStorage.testMemo.slice(-9) !== args[1]; localStorage.testMemo = args[0]; ok({ hash: String(args[0].length) + args[0].slice(-9), time: Date.now(), backedUp }); }
+  }, 400);
+});
+async function callApi(fn, [html, base]) {
+  const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ op: fn === 'getMemo' ? 'get' : 'save', key: localStorage.memoKey || '', html, base }) }); // text/plain이라 사전 확인 요청 없음
+  const j = await r.json();
+  if (!j.ok) { const e = new Error(j.error); e.key = /열쇠/.test(j.error); throw e; }
+  return j;
+}
+// 마지막 메모를 폰에 기억: 다음에 열 때 바로 보이고, 인터넷이 없어도 읽을 수 있음
+const remember = (html, hash, time) => { if (appMode) try { localStorage.memoCache = JSON.stringify({ html, hash, time }); } catch { /* 못 기억해도 동작은 같음 */ } };
+
+// ── 보안: PC 위젯(memo.js)과 같은 걸러내기. 허용한 태그·꾸밈만 남김 ──
+const TAGS = new Set(['DIV', 'P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'SPAN']);
+const DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'TEMPLATE', 'SVG', 'MATH', 'TITLE', 'HEAD']);
+const CLASSES = new Set(['chk', 'on', 'done', 'cols', 'c2', 'c3', 'col']);
+const CSS = ['font-size', 'color', 'background-color', 'font-weight', 'font-style', 'text-decoration-line'];
+function cleanNode(node) {
+  for (const el of [...node.children]) {
+    cleanNode(el);
+    if (!TAGS.has(el.tagName)) { if (DROP.has(el.tagName)) el.remove(); else el.replaceWith(...el.childNodes); continue; }
+    const keep = CSS.map((p) => [p, el.style.getPropertyValue(p)]).filter(([, v]) => v && !/url|expression|var\(/i.test(v));
+    const cls = [...el.classList].filter((c) => CLASSES.has(c)).join(' ');
+    for (const a of [...el.attributes]) el.removeAttribute(a.name);
+    for (const [p, v] of keep) el.style.setProperty(p, v);
+    if (cls) el.className = cls;
+  }
+}
+function clean(html) { const t = document.createElement('template'); t.innerHTML = html; cleanNode(t.content); return t.innerHTML; }
+
+// ── 저장: 멈추고 2초 뒤 자동, [완료]·앱 나갈 때 바로. 나중 저장이 이김(덮기 전 PC 내용은 서버가 백업) ──
+let base = '', saved = '', timer = 0, saving = null, loaded = false;
+const nowText = () => { const d = new Date(); return `${d.getHours() < 12 ? '오전' : '오후'} ${(d.getHours() % 12) || 12}:${String(d.getMinutes()).padStart(2, '0')}`; };
+function setStatus(kind, text) { statusEl.className = 'status ' + kind; statusEl.textContent = text; }
+function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2400); }
+const current = () => clean(area.innerHTML);
+const dirty = () => loaded && current() !== saved;
+function changed() {
+  area.classList.toggle('empty', !area.textContent.trim() && !area.querySelector('.chk'));
+  if (!dirty()) return;
+  setStatus('dirty', '고치는 중');
+  clearTimeout(timer); timer = setTimeout(save, 2000);
+}
+async function save() {
+  clearTimeout(timer);
+  if (saving) { await saving; }
+  if (!dirty()) return;
+  const html = current();
+  setStatus('saving', '저장 중…');
+  saving = call('saveMemo', html, base).then((r) => {
+    base = r.hash; saved = html; remember(html, r.hash, r.time);
+    if (dirty()) changed(); else setStatus('', '저장됨 · ' + nowText());
+    if (r.backedUp) toast('PC에서 바뀐 내용은 백업 파일에 남겨 두었습니다');
+  }, (e) => { setStatus('fail', '저장 못 함 · 눌러서 다시'); if (e && e.key) showKey(e.message); }).finally(() => { saving = null; });
+  return saving;
+}
+statusEl.addEventListener('click', () => { if (statusEl.classList.contains('fail')) save(); });
+addEventListener('online', () => { if (dirty()) save(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else refresh(); });
+addEventListener('pagehide', () => save());
+
+// 처음 열 때, 앱으로 돌아왔을 때: 고치는 중이 아니면 PC에서 바뀐 내용을 다시 불러옴
+async function refresh() {
+  if (dirty() || saving) return;
+  try {
+    const r = await call('getMemo');
+    if (dirty()) return;
+    remember(r.html, r.hash, r.time);
+    if (r.hash !== base) {
+      base = r.hash;
+      area.innerHTML = clean(r.html);
+      area.querySelectorAll('.chk').forEach((c) => { c.contentEditable = 'false'; });
+      saved = current();
+      if (loaded) toast('PC에서 고친 내용을 불러왔습니다');
+    }
+    loaded = true;
+    area.contentEditable = 'true';
+    area.classList.toggle('empty', !area.textContent.trim() && !area.querySelector('.chk'));
+    setStatus('', '저장됨 · ' + new Date(r.time).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }));
+  } catch (e) {
+    if (e && e.key) return showKey(e.message);
+    setStatus('fail', loaded ? '새로 불러오기 못 함' : '불러오기 못 함 · 눌러서 다시');
+    if (!loaded) statusEl.onclick = () => { statusEl.onclick = null; refresh(); };
+  }
+}
+setInterval(() => { if (!document.hidden && document.activeElement !== area) refresh(); }, 60000);
+
+// ── 편집 (PC 위젯 memo.js와 같은 규칙) ──
+document.execCommand('defaultParagraphSeparator', false, 'div');
+let lastRange = null;
+document.addEventListener('selectionchange', () => {
+  const s = getSelection();
+  if (s.rangeCount && area.contains(s.anchorNode)) { lastRange = s.getRangeAt(0).cloneRange(); showState(); }
+});
+function restore() { area.focus({ preventScroll: true }); if (!lastRange) return; const s = getSelection(); s.removeAllRanges(); s.addRange(lastRange); }
+function showState() { for (const b of document.querySelectorAll('[data-cmd]')) b.classList.toggle('on', document.queryCommandState(b.dataset.cmd)); }
+const BASIC = '#010203'; // '기본 색'·'형광펜 없음' 표시용. 적용 뒤 그 꾸밈을 지운다
+function cmd(name, value) {
+  restore();
+  document.execCommand('styleWithCSS', false, !['bold', 'italic', 'underline'].includes(name));
+  document.execCommand(name, false, value);
+  for (const el of area.querySelectorAll('[style]')) {
+    if (el.style.color === 'rgb(1, 2, 3)') el.style.removeProperty('color');
+    if (el.style.backgroundColor === 'rgb(1, 2, 3)') el.style.removeProperty('background-color');
+    if (!el.getAttribute('style') && el.tagName === 'SPAN') el.replaceWith(...el.childNodes);
+  }
+  showState(); changed();
+}
+
+// 체크 칸
+const chkEl = () => Object.assign(document.createElement('span'), { className: 'chk', contentEditable: 'false' });
+const isBox = (n) => n === area || (n && n.classList && n.classList.contains('col'));
+function lineOf(node) {
+  while (node && !isBox(node.parentNode)) node = node.parentNode;
+  if (node && node.nodeType === 3) { const d = document.createElement('div'); node.replaceWith(d); d.append(node); node = d; }
+  return node;
+}
+function toggleCheck() {
+  restore();
+  let line = lineOf(getSelection().anchorNode);
+  if (!line) { line = document.createElement('div'); line.append(document.createElement('br')); area.append(line); }
+  const first = line.firstChild;
+  if (first && first.classList && first.classList.contains('chk')) { first.remove(); line.classList.remove('done'); }
+  else {
+    line.prepend(chkEl());
+    const r = document.createRange(); r.setStartAfter(line.firstChild); r.collapse(true);
+    getSelection().removeAllRanges(); getSelection().addRange(r);
+  }
+  changed();
+}
+area.addEventListener('click', (e) => {
+  const c = e.target.closest('.chk');
+  if (!c) return;
+  e.preventDefault();
+  c.classList.toggle('on'); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop');
+  lineOf(c).classList.toggle('done', c.classList.contains('on'));
+  changed();
+});
+
+// 단 묶음 보호 + 체크 줄 Enter (아이폰 한글 자판은 keydown이 229로 와서 beforeinput으로 받음)
+const colOf = (n) => { const el = n && (n.nodeType === 1 ? n : n.parentElement); return el && el.closest('#area .col'); };
+function caretEdgeLine(back) {
+  const s = getSelection();
+  if (!s.isCollapsed || !s.rangeCount) return null;
+  const line = lineOf(s.anchorNode);
+  if (!line) return null;
+  const r = document.createRange();
+  r.selectNodeContents(line);
+  if (back) r.setEnd(s.anchorNode, s.anchorOffset); else r.setStart(s.anchorNode, s.anchorOffset);
+  return !r.toString() && !r.cloneContents().querySelector('.chk') ? line : null;
+}
+function atColEdge(back) {
+  const col = colOf(getSelection().anchorNode), line = col && caretEdgeLine(back);
+  return !!line && (back ? line === col.firstElementChild : line === col.lastElementChild);
+}
+function besideCols(back) {
+  if (colOf(getSelection().anchorNode)) return false;
+  const line = caretEdgeLine(back), box = line && (back ? line.previousElementSibling : line.nextElementSibling);
+  if (!box || !box.classList.contains('cols')) return false;
+  const empty = !line.textContent && !line.querySelector('.chk');
+  if (empty && (!back || line.nextElementSibling)) {
+    line.remove();
+    const target = back ? box.lastElementChild.lastElementChild : box.firstElementChild.firstElementChild, r = document.createRange();
+    r.selectNodeContents(target); r.collapse(!back);
+    getSelection().removeAllRanges(); getSelection().addRange(r);
+  }
+  return true;
+}
+let enterOnChk = false;
+area.addEventListener('beforeinput', (e) => {
+  const t = e.inputType;
+  if (t === 'deleteContentBackward' || t === 'deleteContentForward') {
+    const back = t === 'deleteContentBackward';
+    if (atColEdge(back) || besideCols(back)) e.preventDefault();
+    return;
+  }
+  if (t === 'insertFromPaste' || t === 'insertFromDrop') return;
+  if (t !== 'insertParagraph') return;
+  const line = lineOf(getSelection().anchorNode);
+  enterOnChk = !!(line && line.querySelector && line.querySelector(':scope > .chk:first-child'));
+  if (enterOnChk && !line.textContent.trim()) { e.preventDefault(); enterOnChk = false; toggleCheck(); }
+});
+area.addEventListener('input', (e) => {
+  if (area.lastElementChild && area.lastElementChild.classList.contains('cols')) { const d = document.createElement('div'); d.append(document.createElement('br')); area.append(d); }
+  if (e.inputType === 'insertParagraph' && enterOnChk) {
+    enterOnChk = false;
+    const line = lineOf(getSelection().anchorNode);
+    if (line && !line.querySelector(':scope > .chk:first-child')) { line.classList.remove('done'); line.prepend(chkEl()); }
+  }
+  changed();
+});
+// 붙여넣기는 글자만
+area.addEventListener('paste', (e) => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
+area.addEventListener('drop', (e) => e.preventDefault());
+
+// ── 도구 막대 ──
+// 도구를 눌러도 글자 선택·키보드가 그대로 있게
+for (const b of document.querySelectorAll('.dock button')) b.addEventListener('mousedown', (e) => e.preventDefault());
+for (const b of document.querySelectorAll('[data-cmd]')) b.addEventListener('click', () => cmd(b.dataset.cmd));
+$('#check').addEventListener('click', toggleCheck);
+$('#undo').addEventListener('click', () => { restore(); document.execCommand('undo'); changed(); });
+$('#ok').addEventListener('click', () => { closePanel(); area.blur(); save().then(() => { if (!dirty() && !statusEl.classList.contains('fail') && !$('#toast').classList.contains('show')) toast('저장했습니다'); }); }); // 백업 알림은 덮지 않음
+
+// 색 판: [가]·[형]을 누르면 위로 펼쳐짐 (시안 ⑤)
+const COLORS = {
+  fore: [['기본 색', BASIC], ['빨강', '#D9473B'], ['파랑', '#2563EB'], ['초록', '#15803D'], ['주황', '#EA580C'], ['남색', '#1E3A5F']],
+  hl: [['형광펜 없음', BASIC], ['노랑', '#FFE58A'], ['연두', '#C8F0B0'], ['하늘', '#BDE3FF'], ['분홍', '#FFD0DC']],
+};
+const pickedColor = { fore: '#D9473B', hl: '#FFE58A' };
+let panelKind = null;
+function closePanel() { $('#panel').hidden = true; panelKind = null; document.querySelectorAll('[data-pick]').forEach((b) => b.classList.remove('open')); }
+for (const b of document.querySelectorAll('[data-pick]')) b.addEventListener('click', () => {
+  const kind = b.dataset.pick;
+  if (panelKind === kind) return closePanel();
+  closePanel(); panelKind = kind; b.classList.add('open');
+  $('#panelLab').textContent = kind === 'fore' ? '글씨 색' : '형광펜';
+  const dots = $('#dots'); dots.innerHTML = '';
+  for (const [name, c] of COLORS[kind]) {
+    const d = document.createElement('button');
+    d.className = 'dot' + (kind === 'hl' ? ' sq' : '') + (kind === 'hl' && c === BASIC ? ' none' : '') + (c === pickedColor[kind] ? ' on' : '');
+    d.style.background = c === BASIC ? 'var(--text)' : c;
+    d.setAttribute('aria-label', name);
+    d.addEventListener('mousedown', (e) => e.preventDefault());
+    d.addEventListener('click', () => {
+      cmd(kind === 'fore' ? 'foreColor' : 'hiliteColor', c);
+      if (c !== BASIC) { pickedColor[kind] = c; $(kind === 'fore' ? '#foreBar' : '#hlBar').style.background = c; }
+      closePanel();
+    });
+    dots.append(d);
+  }
+  $('#panel').hidden = false;
+});
+
+// ── 키보드가 올라오면 도구 막대를 키보드 바로 위로 ──
+const vv = window.visualViewport;
+function placeDock() {
+  if (!vv) return;
+  const kb = Math.max(0, innerHeight - vv.height - vv.offsetTop);
+  document.documentElement.style.setProperty('--kb', kb + 'px');
+  document.body.classList.toggle('kbopen', kb > 80);
+}
+if (vv) { vv.addEventListener('resize', placeDock); vv.addEventListener('scroll', placeDock); }
+area.addEventListener('focus', () => setTimeout(placeDock, 300));
+area.addEventListener('blur', () => setTimeout(placeDock, 300));
+
+// ── 앱 시작 ──
+function showMemo(html, hash) {
+  base = hash; area.innerHTML = clean(html);
+  area.querySelectorAll('.chk').forEach((c) => { c.contentEditable = 'false'; });
+  saved = current(); loaded = true; area.contentEditable = 'true';
+  area.classList.toggle('empty', !area.textContent.trim() && !area.querySelector('.chk'));
+}
+function showKey(msg) {
+  $('#keybox').hidden = false; $('#pairLink').href = PAIR_URL;
+  $('#keymsg').textContent = msg && localStorage.memoKey ? msg : '';
+  delete localStorage.memoKey;
+}
+$('#keyok').addEventListener('click', async () => {
+  const k = $('#keyin').value.trim();
+  if (k.length < 40) { $('#keymsg').textContent = '열쇠가 너무 짧습니다. 전부 복사했는지 봐 주세요.'; return; }
+  localStorage.memoKey = k; $('#keymsg').textContent = '확인하는 중…';
+  try { const r = await call('getMemo'); remember(r.html, r.hash, r.time); showMemo(r.html, r.hash); $('#keybox').hidden = true; $('#keyin').value = ''; setStatus('', '저장됨 · ' + new Date(r.time).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })); }
+  catch (e) { delete localStorage.memoKey; $('#keymsg').textContent = e.key ? e.message : '연결이 안 됩니다. 인터넷을 확인해 주세요.'; }
+});
+if (appMode && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if (appMode && !localStorage.memoKey) showKey();
+else {
+  if (appMode && localStorage.memoCache) try { const c = JSON.parse(localStorage.memoCache); showMemo(c.html, c.hash); setStatus('saving', '새로 불러오는 중…'); } catch { /* 기억이 깨졌으면 그냥 새로 불러옴 */ }
+  refresh();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "메모",
+  "short_name": "메모",
+  "description": "바탕화면 메모 위젯을 폰에서 보고 고치기 (나 혼자 쓰는 앱)",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F8F7F3",
+  "theme_color": "#1E3A5F",
+  "icons": [
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
